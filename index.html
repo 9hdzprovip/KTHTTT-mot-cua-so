@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Một cửa số – Prototype</title>
+<meta name="claude:search" content="Prototype mô phỏng phần mềm Một cửa cấp xã/phường giai đoạn vận hành song song giấy – số: tiếp nhận hồ sơ hộ kinh doanh, in phiếu QR, thẩm định, yêu cầu bổ sung, tra cứu, đối soát hồ sơ nghi trùng, nhật ký và giám sát thời hạn. Có bảng điều khiển API giả lập hiển thị JSON và nút chạy các kịch bản kiểm thử TC01–TC04. Giao diện kiểu ứng dụng hành chính công màu đỏ trắng.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: phần mềm hành chính công, gọn, rõ, đáng tin.
+   IDEA: màn hình quầy Một cửa + phiếu tiếp nhận in nhiệt.
+   PICTURE: ứng dụng đang dùng dở: form, phiếu QR, bảng hồ sơ, console API.
+   COLOUR/TYPE: đỏ hành chính #a4161a, nền trắng ấm, vàng nhấn; Be Vietnam Pro.
+   LAYOUT: thanh kịch bản trên cùng, nội dung trái, console API phải; xếp dọc < 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f1,#14110f);--card:light-dark(#fff,#1e1a17);--ink:light-dark(#1d1a17,#efe9e3);--mut:light-dark(#6b625b,#a99f96);--line:light-dark(#e4ddd5,#3a332d);--red:#a4161a;--red2:light-dark(#fbe9e9,#3b1517);--gold:#d99a00;--ok:light-dark(#1f7a3a,#5ccf83);--warn:light-dark(#b26a00,#f0b24a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system-ui,"DejaVu Sans",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:6px 12px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+input,select,textarea{width:100%;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 10px;font-size:15px}
+.mut{color:var(--mut)}.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--red);color:#fff;padding:12px max(3vw,14px);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
+.top h1{font-size:18px;margin:0;line-height:1.2}.top small{opacity:.85;font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line)}
+.bar label{font-size:13px;display:flex;align-items:center;gap:6px}.bar input{width:auto;min-height:34px}
+.net{font-weight:600}.net.off{background:var(--red2);color:var(--bad);border-color:var(--bad)}
+.tabs{display:flex;gap:4px;padding:0 max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs a{padding:10px 12px;text-decoration:none;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap;font-weight:500}
+.tabs a.on{color:var(--red);border-color:var(--red)}
+</style>
+<header class="top">
+  <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 2l2.9 6.1 6.6.7-5 4.5 1.4 6.6L12 16.6 6.1 19.9l1.4-6.6-5-4.5 6.6-.7z" fill="#d99a00"/></svg></div>
+  <div><h1>Hệ thống Một cửa số – Ủy ban nhân dân (UBND) xã/phường</h1><small>Prototype mô phỏng (mock UI/API) · Đề tài VII – Biến thể A: vận hành song song giấy – số</small></div>
+</header>
+<div class="bar">
+  <strong style="font-size:13px">Kịch bản kiểm thử:</strong>
+  <button data-tc="TC01">TC01 End-to-end</button><button data-tc="TC02">TC02 Nghi trùng</button>
+  <button data-tc="TC03">TC03 Mất kết nối</button><button data-tc="TC04">TC04 Sửa nhật ký</button>
+  <button id="reset">Làm mới dữ liệu</button>
+  <span style="flex:1"></span>
+  <label>Ngày giả lập <input type="date" id="d"></label><label>Giờ <input type="time" id="t"></label>
+  <button id="net" class="net">● Đang kết nối</button>
+</div>
+<nav class="tabs" id="tabs"></nav>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;padding:16px max(3vw,14px);max-width:1440px;margin:auto}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:17px;margin:0 0 10px}.card h3{font-size:15px;margin:14px 0 6px}
+.res{margin:12px max(3vw,14px) 0;max-width:1440px}
+.res ul{margin:6px 0 0;padding-left:18px}.pass{color:var(--ok);font-weight:600}.fail{color:var(--bad);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.f label{font-size:13px;color:var(--mut);display:block;margin-bottom:3px}
+.alert{border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+.alert.w{background:light-dark(#fff4d6,#3a2c0c);border:1px solid var(--gold)}.alert.e{background:var(--red2);border:1px solid var(--bad)}
+.alert.o{background:light-dark(#e6f4ea,#13301d);border:1px solid var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}@media(max-width:700px){.split{grid-template-columns:minmax(0,1fr)}}
+.ticket{border:1px dashed var(--mut);border-radius:6px;padding:14px;background:#fff;color:#111;font-size:13px;max-width:340px}
+.ticket .h{text-align:center;font-weight:700;border-bottom:1px dashed #999;padding-bottom:6px;margin-bottom:8px}
+.ticket .code{font-weight:700;font-size:15px;text-align:center;letter-spacing:.5px;margin:6px 0}
+.qr{display:block;margin:6px auto}
+.s-RUNNING{background:light-dark(#e6f4ea,#13301d);color:var(--ok)}.s-WARNING{background:light-dark(#fff4d6,#3a2c0c);color:var(--warn)}
+.s-EXPIRED{background:var(--red2);color:var(--bad)}.s-PAUSED{background:light-dark(#e8eefc,#16203a);color:light-dark(#2449a6,#8fb0ff)}
+.s-DONE{background:light-dark(#eee,#2a2622);color:var(--mut)}
+.tl{list-style:none;padding:0;margin:8px 0}.tl li{padding:6px 0 6px 18px;border-left:2px solid var(--line);position:relative;font-size:14px}
+.tl li::before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media(max-width:600px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi div{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:26px;line-height:1.1}
+.api{max-height:78vh;overflow:auto}.call{border-bottom:1px solid var(--line);padding:8px 0}
+.call summary{cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.m{font-weight:700;font-size:12px;padding:1px 6px;border-radius:5px;background:var(--red2);color:var(--red)}
+.st{font-weight:700;font-size:12px}.st.ok{color:var(--ok)}.st.er{color:var(--bad)}
+pre{font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;margin:6px 0 0;background:light-dark(#f4f1ed,#12100e);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;overflow-x:auto;white-space:pre}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+</style>
+<div class="res" id="res"></div>
+<main class="wrap">
+  <section class="card" id="view"></section>
+  <aside class="card api"><h2>Console API mô phỏng</h2><p class="mut" style="margin:0 0 6px;font-size:13px">Mọi thao tác trên giao diện đi qua API giả lập (Bảng 4.5). Bấm từng dòng để xem request/response JSON.</p><div id="api"></div></aside>
+</main>
+
+<script>
+{
+const TT=[{ma:'TT-HKD-01',ten:'Đăng ký hộ kinh doanh',ngay:3,tp:['Giấy đề nghị đăng ký hộ kinh doanh','Bản sao giấy tờ pháp lý của chủ hộ','Giấy tờ về địa điểm kinh doanh']},
+ {ma:'TT-HKD-02',ten:'Đăng ký thay đổi nội dung hộ kinh doanh',ngay:3,tp:['Thông báo thay đổi','Giấy chứng nhận đã cấp']},
+ {ma:'TT-HKD-03',ten:'Thông báo tạm ngừng kinh doanh',ngay:2,tp:['Thông báo tạm ngừng']}];
+const XA='00123';
+let S;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fresh(){S={today:'2026-12-07',time:'08:42',online:true,seq:{'20261207':14},hs:[],ds:[],tmp:[],log:[],api:[],tmpSeq:0,dsSeq:0,logSeq:0,last:null,sel:null,msg:null}}
+// ---- ngày làm việc ----
+const D=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const wd=d=>d.getDay()%6!==0;
+function addWD(s,n){const d=D(s);while(n>0){d.setDate(d.getDate()+1);if(wd(d))n--}return iso(d)}
+function countWD(a,b){let n=0;const d=D(a),e=D(b);while(d<e){if(wd(d))n++;d.setDate(d.getDate()+1)}return n}
+const vn=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'';
+const now=()=>S.today+'T'+S.time;
+function pauseDays(h){return h.pauses.reduce((a,p)=>a+countWD(p.from,p.to||S.today),0)}
+function han(h){const t=TT.find(x=>x.ma===h.thuTuc);return addWD(h.tTN.slice(0,10),t.ngay+pauseDays(h))}
+function sla(h){
+  if(h.trangThai==='DA_HOP_NHAT')return'DONE';
+  if(h.trangThai==='DA_TRA')return'DONE';
+  if(h.pauses.some(p=>!p.to))return'PAUSED';
+  const dl=han(h);if(S.today>dl)return'EXPIRED';
+  return countWD(S.today,dl)<=1?'WARNING':'RUNNING'}
+function ketLuan(h){if(h.trangThai!=='DA_TRA')return'';return h.tTra.slice(0,10)<=han(h)?'Đúng hạn':'Quá hạn'}
+// ---- nhật ký chỉ ghi thêm ----
+function ghi(ma,hanhDong,vaiTro,truoc,sau,kenh='GIAY'){S.log.push(Object.freeze({id:'NK-'+String(++S.logSeq).padStart(4,'0'),t:now(),ma,hanhDong,vaiTro,kenh,truoc,sau}))}
+// ---- API giả lập ----
+function api(method,path,body){
+  const r=route(method,path,body||{});
+  S.api.unshift({method,path,req:body||null,status:r.status,res:r.body,t:now()});
+  return r}
+function route(m,p,b){
+  if(!S.online&&!p.startsWith('/api/v1/tra-cuu'))return{status:0,body:{loi:'Không kết nối được máy chủ (mạng riêng ảo VPN từ xã lên trung tâm dữ liệu tỉnh bị gián đoạn)'}};
+  let x;
+  if(m==='POST'&&p==='/api/v1/ho-so')return taoHS(b);
+  if(m==='POST'&&p==='/api/v1/ho-so/nhap-bu')return taoHS(b,true);
+  if((x=p.match(/^\/api\/v1\/ho-so\/([^/]+)\/(chuyen-xu-ly|yeu-cau-bo-sung|bo-sung|ket-qua|tra-ket-qua)$/))&&m==='POST')return thaoTac(x[1],x[2],b);
+  if((x=p.match(/^\/api\/v1\/tra-cuu\/(.+)$/))&&m==='GET'){const h=S.hs.find(h=>h.ma===x[1]);return h?{status:200,body:traCuu(h)}:{status:404,body:{loi:'Không tìm thấy hồ sơ'}}}
+  if((x=p.match(/^\/api\/v1\/doi-soat\/(.+)$/))&&m==='PATCH')return xacNhan(x[1],b);
+  if(m==='PATCH'&&/^\/api\/v1\/nhat-ky\//.test(p))return{status:405,body:{loi:'Nhật ký chỉ ghi thêm (NFR02): không cho phép sửa/xóa. Dùng POST /api/v1/nhat-ky/dieu-chinh.'}};
+  if(m==='POST'&&p==='/api/v1/nhat-ky/dieu-chinh'){ghi(b.ma,'DIEU_CHINH: '+b.noi_dung,'Quản lý',null,b.tham_chieu);return{status:201,body:S.log[S.log.length-1]}}
+  if(m==='GET'&&p==='/api/v1/bao-cao')return{status:200,body:baoCao()};
+  return{status:404,body:{loi:'Không có endpoint'}}}
+function taoHS(b,nhapBu){
+  const ngay=(b.t_tiep_nhan||now()).slice(0,10).replace(/-/g,'');
+  S.seq[ngay]=(S.seq[ngay]||0)+1;
+  const ma=`HKD-${XA}-${ngay}-${String(S.seq[ngay]).padStart(4,'0')}`;
+  const h={ma,thuTuc:b.thu_tuc,kenh:'GIAY',soDD:b.so_dinh_danh,hoTen:b.ho_ten,tenHKD:b.ten_hkd,diaChi:b.dia_chi,tTN:b.t_tiep_nhan||now(),
+    pb:[{so:'1.0',t:b.t_tiep_nhan||now(),lyDo:'Tiếp nhận ban đầu'}],trangThai:'DA_TIEP_NHAN',pauses:[],yc:[],kq:null,co:false,soTam:b.so_tam||null};
+  const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+  const trung=S.hs.filter(o=>o.soDD===h.soDD&&o.thuTuc===h.thuTuc&&norm(o.tenHKD)===norm(h.tenHKD)&&!['DA_TRA','DA_HOP_NHAT'].includes(o.trangThai));
+  S.hs.push(h);
+  ghi(ma,nhapBu?`NHAP_BU (số tạm ${h.soTam})`:'TIEP_NHAN','Tiếp nhận',null,'DA_TIEP_NHAN');
+  let phieu=null;
+  if(nhapBu){const t=S.tmp.find(t=>t.so===h.soTam);if(t){t.ma=ma;t.tNhapBu=now()}}
+  if(trung.length){phieu={id:'DS-'+String(++S.dsSeq).padStart(4,'0'),loai:'NGHI_TRUNG',hoSo:[trung[0].ma,ma],trangThai:'MO',phatHien:'Tiếp nhận',t:now()};
+    S.ds.push(phieu);trung[0].co=true;h.co=true;ghi(ma,'LAP_PHIEU_DOI_SOAT '+phieu.id,'Tiếp nhận',null,'MO');ghi(trung[0].ma,'GAN_CO_NGOAI_LE '+phieu.id,'Hệ thống',false,true)}
+  return{status:201,body:{ma_ho_so:ma,phien_ban:'1.0',kenh:'GIAY',t_tiep_nhan:h.tTN,han_giai_quyet:han(h),trang_thai_sla:sla(h),
+    nghi_trung:trung.map(o=>o.ma),phieu_doi_soat:phieu&&phieu.id,so_tam:h.soTam,qr:'https://motcua.example/tra-cuu/'+ma}}}
+function thaoTac(ma,a,b){
+  const h=S.hs.find(h=>h.ma===ma);if(!h)return{status:404,body:{loi:'Không tìm thấy hồ sơ'}};
+  const truoc=h.trangThai;
+  if(a==='chuyen-xu-ly'){h.trangThai='DANG_THAM_DINH';h.canBo=b.can_bo||'Cán bộ thẩm định 01';ghi(ma,'CHUYEN_XU_LY','Tiếp nhận',truoc,h.trangThai)}
+  if(a==='yeu-cau-bo-sung'){h.trangThai='CHO_BO_SUNG';h.yc.push({noiDung:b.noi_dung,ngay:S.today,han:addWD(S.today,5),tt:'MO'});h.pauses.push({from:S.today,to:null});ghi(ma,'YEU_CAU_BO_SUNG','Thẩm định',truoc,h.trangThai)}
+  if(a==='bo-sung'){const p=h.pauses.find(p=>!p.to);if(!p)return{status:409,body:{loi:'Hồ sơ không ở trạng thái chờ bổ sung'}};
+    p.to=S.today;h.yc.forEach(y=>y.tt='DA_BO_SUNG');const so=(parseFloat(h.pb.at(-1).so)+0.1).toFixed(1);h.pb.push({so,t:now(),lyDo:'Bổ sung: '+(b.noi_dung||'')});
+    h.trangThai='DANG_THAM_DINH';ghi(ma,'TIEP_NHAN_BO_SUNG → phiên bản '+so,'Tiếp nhận',truoc,h.trangThai)}
+  if(a==='ket-qua'){h.kq={so:b.so||'KQ-'+ma.slice(-4),ngay:S.today};h.trangThai='DA_CO_KET_QUA';ghi(ma,'LAP_KET_QUA','Thẩm định',truoc,h.trangThai)}
+  if(a==='tra-ket-qua'){if(h.co)return{status:409,body:{loi:'BR06: hồ sơ có phiếu đối soát đang mở, không được trả kết quả'}};
+    if(!h.kq)return{status:409,body:{loi:'Chưa có kết quả giải quyết'}};
+    h.trangThai='DA_TRA';h.tTra=now();ghi(ma,'TRA_KET_QUA','Tiếp nhận',truoc,h.trangThai)}
+  return{status:200,body:traCuu(h)}}
+function xacNhan(id,b){
+  const p=S.ds.find(d=>d.id===id);if(!p)return{status:404,body:{loi:'Không có phiếu'}};
+  const [goc,moi]=p.hoSo.map(m=>S.hs.find(h=>h.ma===m));
+  if(b.phuong_an==='HOP_NHAT'){const so=(parseFloat(goc.pb.at(-1).so)+0.1).toFixed(1);goc.pb.push({so,t:now(),lyDo:'Hợp nhất từ '+moi.ma});
+    moi.trangThai='DA_HOP_NHAT';ghi(moi.ma,'DONG_HO_SO (hợp nhất vào '+goc.ma+')','Quản lý','DA_TIEP_NHAN','DA_HOP_NHAT');ghi(goc.ma,'TAO_PHIEN_BAN '+so+' từ '+moi.ma,'Hệ thống',null,null)}
+  goc.co=false;moi.co=false;p.trangThai='DONG';p.phuongAn=b.phuong_an;p.xacNhan=b.nguoi_xac_nhan||'Lãnh đạo Ủy ban nhân dân xã';
+  ghi(goc.ma,'DONG_PHIEU '+id+' ('+b.phuong_an+')','Quản lý','MO','DONG');
+  return{status:200,body:p}}
+function traCuu(h){return{ma_ho_so:h.ma,thu_tuc:TT.find(t=>t.ma===h.thuTuc).ten,trang_thai:h.trangThai,phien_ban:h.pb.at(-1).so,
+  t_tiep_nhan:h.tTN,han_giai_quyet:han(h),trang_thai_sla:sla(h),ngay_tam_dung:pauseDays(h),co_ngoai_le:h.co,ket_luan:ketLuan(h)||null}}
+function baoCao(){const c=s=>S.hs.filter(h=>sla(h)===s).length;
+  return{tong:S.hs.length,running:c('RUNNING'),warning:c('WARNING'),expired:c('EXPIRED'),paused:c('PAUSED'),
+  phieu_doi_soat_mo:S.ds.filter(d=>d.trangThai==='MO').length,so_tam_chua_lien_ket:S.tmp.filter(t=>!t.ma).length}}
+// ---- giao diện ----
+const VIEWS=[['tiep-nhan','Tiếp nhận tại quầy'],['tham-dinh','Thẩm định'],['tra-cuu','Tra cứu hồ sơ'],['doi-soat','Định danh và đối soát'],['giam-sat','Theo dõi hạn, báo cáo'],['nhat-ky','Nhật ký xử lý']];
+const HAN={RUNNING:'Đang chạy',WARNING:'Sắp đến hạn',EXPIRED:'Quá hạn',PAUSED:'Tạm dừng',DONE:'Đã xong'};
+const TTVN={DA_TIEP_NHAN:'Đã tiếp nhận',DANG_THAM_DINH:'Đang thẩm định',CHO_BO_SUNG:'Chờ bổ sung',DA_CO_KET_QUA:'Đã có kết quả',DA_TRA:'Đã trả kết quả',DA_HOP_NHAT:'Đã hợp nhất',MO:'Mở',DONG:'Đóng',NGHI_TRUNG:'Nghi trùng',HOP_NHAT:'Hợp nhất',KHONG_NGOAI_LE:'Không phải trùng',true:'có cờ',false:'không cờ'};
+const stVN=v=>v==null?'':(TTVN[v]??v);
+const HDVN={TIEP_NHAN_BO_SUNG:'Tiếp nhận bổ sung',TIEP_NHAN:'Tiếp nhận',NHAP_BU:'Nhập bù',LAP_PHIEU_DOI_SOAT:'Lập phiếu đối soát',GAN_CO_NGOAI_LE:'Gắn cờ ngoại lệ',CHUYEN_XU_LY:'Chuyển xử lý',YEU_CAU_BO_SUNG:'Yêu cầu bổ sung',LAP_KET_QUA:'Lập kết quả',TRA_KET_QUA:'Trả kết quả',DONG_HO_SO:'Đóng hồ sơ',TAO_PHIEN_BAN:'Tạo phiên bản',DONG_PHIEU:'Đóng phiếu',DIEU_CHINH:'Điều chỉnh'};
+const hdVN=v=>String(v).replace(/^[A-Z_]+/,k=>HDVN[k]||k).replace(/\((HOP_NHAT|KHONG_NGOAI_LE)\)/,(m,k)=>'('+TTVN[k]+')');
+const AVN={'chuyen-xu-ly':'Chuyển xử lý','yeu-cau-bo-sung':'Yêu cầu bổ sung','bo-sung':'Nhận bổ sung','ket-qua':'Lập kết quả','tra-ket-qua':'Trả kết quả'};
+const view=()=>(location.hash||'#tiep-nhan').slice(1);
+const badge=s=>`<span class="tag s-${s}">${HAN[s]||s}</span>`;
+function qr(text,size=120){let h=0;for(const c of text)h=(h*31+c.charCodeAt(0))>>>0;const n=25,c=size/n;let r='';
+  const fin=(x,y)=>`<rect x="${x*c}" y="${y*c}" width="${7*c}" height="${7*c}" fill="#000"/><rect x="${(x+1)*c}" y="${(y+1)*c}" width="${5*c}" height="${5*c}" fill="#fff"/><rect x="${(x+2)*c}" y="${(y+2)*c}" width="${3*c}" height="${3*c}" fill="#000"/>`;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){if((x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16))continue;h=(h*1103515245+12345)>>>0;if(h>>>16&1)r+=`<rect x="${x*c}" y="${y*c}" width="${c}" height="${c}" fill="#000"/>`}
+  return`<svg class="qr" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Mã QR mô phỏng"><rect width="${size}" height="${size}" fill="#fff"/>${r}${fin(0,0)}${fin(18,0)}${fin(0,18)}</svg>`}
+function ticket(h){const t=TT.find(x=>x.ma===h.thuTuc);
+  return`<div class="ticket"><div class="h">ỦY BAN NHÂN DÂN XÃ/PHƯỜNG (mô phỏng)<br>PHIẾU TIẾP NHẬN HỒ SƠ</div>
+  <div class="code">${esc(h.ma)}</div>${qr(h.ma)}<div style="text-align:center;font-size:11px;color:#666">QR mô phỏng – quét để tra cứu</div>
+  <div style="margin-top:8px">Thủ tục: ${esc(t.ten)}<br>Người nộp: ${esc(h.hoTen)}<br>Hộ kinh doanh: ${esc(h.tenHKD)}<br>
+  Tiếp nhận: ${esc(h.tTN.replace('T',' '))}${h.soTam?`<br>Số tạm: ${esc(h.soTam)}`:''}<br><b>Hẹn trả: ${vn(han(h))}</b></div>
+  <div style="margin-top:8px;font-size:11px;color:#666">Liên 2 – giao người nộp. Liên 1 dán bìa hồ sơ giấy.</div></div>`}
+function vTiepNhan(){
+  const h=S.hs.find(h=>h.ma===S.last);const tt=S.tmp.filter(t=>!t.ma);
+  return`<h2>Tiếp nhận hồ sơ tại quầy</h2>${S.msg||''}
+  <div class="split"><form id="fTN" class="f">
+   <div class="grid2"><div><label for="soDD">Số định danh người nộp</label><input id="soDD" value="001090012345" required></div>
+   <div><label for="hoTen">Họ tên người nộp</label><input id="hoTen" value="Trần Thị An" required></div>
+   <div><label for="tenHKD">Tên hộ kinh doanh</label><input id="tenHKD" value="Tạp hóa Minh An" required></div>
+   <div><label for="dc">Địa chỉ kinh doanh</label><input id="dc" value="Số 12, tổ 3, xã/phường mẫu"></div></div>
+   <div style="margin-top:10px"><label for="tt">Thủ tục</label><select id="tt">${TT.map(t=>`<option value="${t.ma}">${esc(t.ten)} – ${t.ngay} ngày làm việc (giả định)</option>`).join('')}</select></div>
+   <h3>Thành phần hồ sơ giấy</h3>${TT[0].tp.map((x,i)=>`<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" checked style="width:18px;min-height:18px" id="tp${i}">${esc(x)}</label>`).join('')}
+   <div class="row"><button class="pri" type="submit">Ghi nhận & in phiếu QR</button>${tt.length?`<button type="button" id="nhapbu">Nhập bù ${tt.length} phiếu tạm</button>`:''}</div>
+   <p class="mut" style="font-size:12px;margin-top:8px">Dữ liệu mẫu, không phải dữ liệu thật. Ngày 07/12 giả định đã nhận 14 hồ sơ trước đó.</p></form>
+   <div>${h?ticket(h):'<p class="mut">Phiếu tiếp nhận sẽ hiện ở đây sau khi ghi nhận.</p>'}</div></div>
+  ${S.tmp.length?`<h3>Phiếu giấy tạm (khi mất kết nối)</h3><table><tr><th>Số tạm</th><th>Giờ nhận thực tế</th><th>Người nộp</th><th>Mã chính thức</th></tr>${S.tmp.map(t=>`<tr><td>${esc(t.so)}</td><td>${esc(t.t.replace('T',' '))}</td><td>${esc(t.b.ho_ten)}</td><td>${t.ma?esc(t.ma):'<span class="fail">chưa nhập bù</span>'}</td></tr>`).join('')}</table>`:''}`}
+function rowHS(h){return`<tr data-ma="${esc(h.ma)}" style="cursor:pointer${S.sel===h.ma?';background:var(--red2)':''}"><td><b>${esc(h.ma)}</b><br><span class="mut">${esc(h.tenHKD)}</span></td><td>${esc(stVN(h.trangThai))}${h.co?' <span class="tag s-EXPIRED">cờ ngoại lệ</span>':''}</td><td>${h.pb.at(-1).so}</td><td>${vn(han(h))}</td><td>${badge(sla(h))}</td></tr>`}
+function vThamDinh(){const h=S.hs.find(h=>h.ma===S.sel);
+  return`<h2>Thẩm định và xử lý hồ sơ</h2>${S.msg||''}<table><tr><th>Mã hồ sơ</th><th>Trạng thái</th><th>Phiên bản</th><th>Hạn</th><th>Tình trạng hạn</th></tr>${S.hs.map(rowHS).join('')||'<tr><td colspan="5" class="mut">Chưa có hồ sơ.</td></tr>'}</table>
+  ${h?`<h3>Hồ sơ ${esc(h.ma)}</h3><p style="margin:0">Người nộp: ${esc(h.hoTen)} · Tiếp nhận ${esc(h.tTN.replace('T',' '))} · Tạm dừng ${pauseDays(h)} ngày làm việc · Hạn hiện tại <b>${vn(han(h))}</b></p>
+   <div class="row"><button data-a="chuyen-xu-ly">Nhận hồ sơ (quét QR)</button><input id="ycnd" placeholder="Nội dung yêu cầu bổ sung" value="Bổ sung giấy tờ về địa điểm kinh doanh" style="flex:1;min-width:200px"><button data-a="yeu-cau-bo-sung">Yêu cầu bổ sung</button></div>
+   <div class="row"><button data-a="bo-sung">Nhận bổ sung tại quầy</button><button data-a="ket-qua">Đạt – lập kết quả</button><button class="pri" data-a="tra-ket-qua">Trả kết quả (quét QR)</button></div>
+   <h3>Phiên bản hồ sơ</h3><ul class="tl">${h.pb.map(p=>`<li><b>${p.so}</b> · ${esc(p.t.replace('T',' '))} · ${esc(p.lyDo)}</li>`).join('')}</ul>`:'<p class="mut">Chọn một hồ sơ trong bảng.</p>'}`}
+function vTraCuu(){const r=S.qr||null;
+  return`<h2>Tra cứu tình trạng hồ sơ</h2><form id="fTC" class="row"><input id="qma" placeholder="Nhập mã hồ sơ hoặc quét QR trên phiếu" value="${esc(S.last||'')}" style="flex:1"><button class="pri">Tra cứu</button></form>
+  ${r?(r.loi?`<div class="alert e">${esc(r.loi)}</div>`:`<h3>${esc(r.ma_ho_so)}</h3><p style="margin:0">${esc(r.thu_tuc)}</p>
+  <div class="kpi" style="margin-top:10px"><div><span class="mut">Trạng thái</span><b style="font-size:15px">${esc(stVN(r.trang_thai))}</b></div><div><span class="mut">Tình trạng hạn</span><b style="font-size:15px">${badge(r.trang_thai_sla)}</b></div><div><span class="mut">Hẹn trả</span><b>${vn(r.han_giai_quyet)}</b></div><div><span class="mut">Phiên bản</span><b>${r.phien_ban}</b></div></div>
+  ${r.ket_luan?`<div class="alert o">Đã trả kết quả – ${esc(r.ket_luan)}.</div>`:''}<h3>Lịch sử xử lý</h3><ul class="tl">${S.log.filter(l=>l.ma===r.ma_ho_so).map(l=>`<li>${esc(l.t.replace('T',' '))} · ${esc(hdVN(l.hanhDong))}</li>`).join('')}</ul>`):'<p class="mut">Tra cứu không cần đăng nhập; không hiển thị thông tin cá nhân của người nộp.</p>'}`}
+function vDoiSoat(){return`<h2>Phiếu đối soát ngoại lệ giấy – số</h2>${S.msg||''}${S.ds.length?S.ds.map(p=>{const hs=p.hoSo.map(m=>S.hs.find(h=>h.ma===m));
+  return`<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(p.id)} · ${esc(stVN(p.loai))}</b><span class="tag ${p.trangThai==='MO'?'s-EXPIRED':'s-DONE'}">${p.trangThai==='MO'?'Đang mở':'Đã đóng'}</span></div>
+  <table style="margin-top:8px"><tr><th></th><th>Hồ sơ gốc</th><th>Hồ sơ mới</th></tr>${[['Mã','ma'],['Số định danh','soDD'],['Tên hộ kinh doanh','tenHKD'],['Tiếp nhận','tTN'],['Trạng thái','trangThai']].map(([l,k])=>`<tr><td class="mut">${l}</td><td>${esc(k==='trangThai'?stVN(hs[0][k]):k==='tTN'?hs[0][k].replace('T',' '):hs[0][k])}</td><td>${esc(k==='trangThai'?stVN(hs[1][k]):k==='tTN'?hs[1][k].replace('T',' '):hs[1][k])}</td></tr>`).join('')}</table>
+  ${p.trangThai==='MO'?`<div class="alert w">BR06: cả hai hồ sơ đang bị chặn trả kết quả. Phương án phải do Quản lý xác nhận.</div><div class="row"><button class="pri" data-ds="${esc(p.id)}" data-pa="HOP_NHAT">Quản lý xác nhận: hợp nhất</button><button data-ds="${esc(p.id)}" data-pa="KHONG_NGOAI_LE">Không phải trùng</button></div>`:`<p style="margin:8px 0 0">Phương án: <b>${esc(stVN(p.phuongAn))}</b> · xác nhận bởi ${esc(p.xacNhan)}</p>`}</div>`}).join(''):'<p class="mut">Chưa có phiếu đối soát.</p>'}`}
+function vGiamSat(){const b=baoCao();return`<h2>Giám sát giải quyết hồ sơ</h2><div class="kpi"><div><span class="mut">Đang xử lý đúng tiến độ</span><b>${b.running}</b></div><div><span class="mut">Sắp đến hạn</span><b style="color:var(--warn)">${b.warning}</b></div><div><span class="mut">Quá hạn</span><b style="color:var(--bad)">${b.expired}</b></div><div><span class="mut">Tạm dừng chờ bổ sung</span><b>${b.paused}</b></div></div>
+  <div class="kpi" style="margin-top:10px"><div><span class="mut">Phiếu đối soát mở</span><b>${b.phieu_doi_soat_mo}</b></div><div><span class="mut">Số tạm chưa liên kết</span><b style="color:${b.so_tam_chua_lien_ket?'var(--bad)':'var(--ok)'}">${b.so_tam_chua_lien_ket}</b></div><div><span class="mut">Tổng hồ sơ</span><b>${b.tong}</b></div><div><span class="mut">Ngày giả lập</span><b style="font-size:15px">${vn(S.today)}</b></div></div>
+  <h3>Danh sách hồ sơ</h3><table><tr><th>Mã hồ sơ</th><th>Trạng thái</th><th>Phiên bản</th><th>Hạn</th><th>Tình trạng hạn</th></tr>${S.hs.map(rowHS).join('')}</table>`}
+function vNhatKy(){return`<h2>Nhật ký xử lý (chỉ ghi thêm)</h2>${S.msg||''}<div class="row" style="margin-bottom:8px"><button id="suaNK">Thử sửa bản ghi đầu tiên</button><button id="dcNK">Ghi bản ghi điều chỉnh</button></div>
+  <div class="scroll"><table><tr><th>ID</th><th>Thời điểm</th><th>Hồ sơ</th><th>Hành động</th><th>Vai trò</th><th>Trước → sau</th></tr>${S.log.slice().reverse().map(l=>`<tr><td>${l.id}</td><td style="white-space:nowrap">${esc(l.t.replace('T',' '))}</td><td>${esc(l.ma)}</td><td>${esc(hdVN(l.hanhDong))}</td><td>${esc(l.vaiTro)}</td><td>${esc(stVN(l.truoc))} → ${esc(stVN(l.sau))}</td></tr>`).join('')}</table></div>`}
+function render(){
+  $('#tabs').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" class="${view()===k?'on':''}">${l}</a>`).join('');
+  $('#d').value=S.today;$('#t').value=S.time;const n=$('#net');n.textContent=S.online?'● Đang kết nối':'○ Mất kết nối';n.classList.toggle('off',!S.online);
+  const v={'tiep-nhan':vTiepNhan,'tham-dinh':vThamDinh,'tra-cuu':vTraCuu,'doi-soat':vDoiSoat,'giam-sat':vGiamSat,'nhat-ky':vNhatKy}[view()]||vTiepNhan;
+  $('#view').innerHTML=v();S.msg=null;
+  $('#api').innerHTML=S.api.map((c,i)=>`<details class="call"${i===0?' open':''}><summary><span class="m">${c.method}</span><code>${esc(c.path)}</code><span class="st ${c.status&&c.status<400?'ok':'er'}">${c.status||'NETWORK'}</span><span class="mut">${esc(c.t.replace('T',' '))}</span></summary>${c.req?`<pre>${esc(JSON.stringify(c.req,null,2))}</pre>`:''}<pre>${esc(JSON.stringify(c.res,null,2))}</pre></details>`).join('')||'<p class="mut">Chưa có lời gọi API.</p>'}
+const note=(cls,t)=>S.msg=`<div class="alert ${cls}">${t}</div>`;
+// ---- thao tác người dùng ----
+function nhan(b){
+  if(!S.online){const so=`T-Q1-${String(++S.tmpSeq).padStart(3,'0')}`;S.tmp.push({so,t:now(),b});api('POST','/api/v1/ho-so',b);
+    note('w',`Mất kết nối: đã cấp <b>phiếu giấy tạm ${so}</b> (giờ nhận ${S.time}). Nhập bù khi có mạng (FR11).`);return null}
+  const r=api('POST','/api/v1/ho-so',b);S.last=r.body.ma_ho_so;
+  if(r.body.nghi_trung.length)note('e',`Cảnh báo nghi trùng với <b>${esc(r.body.nghi_trung[0])}</b>. Đã lập phiếu đối soát <b>${esc(r.body.phieu_doi_soat)}</b>; hồ sơ bị gắn cờ ngoại lệ.`);
+  else note('o',`Đã cấp mã <b>${esc(r.body.ma_ho_so)}</b>, hạn giải quyết ${vn(r.body.han_giai_quyet)}.`);return r}
+function formBody(){return{thu_tuc:$('#tt').value,so_dinh_danh:$('#soDD').value.trim(),ho_ten:$('#hoTen').value.trim(),ten_hkd:$('#tenHKD').value.trim(),dia_chi:$('#dc').value.trim()}}
+function nhapBu(){for(const t of S.tmp.filter(t=>!t.ma)){api('POST','/api/v1/ho-so/nhap-bu',{...t.b,so_tam:t.so,t_tiep_nhan:t.t})}
+  note('o','Đã nhập bù toàn bộ phiếu tạm; thời điểm tiếp nhận thực tế được giữ nguyên (BR01, BR04).')}
+function act(a){const ma=S.sel;if(!ma)return;const r=api('POST',`/api/v1/ho-so/${ma}/${a}`,a==='yeu-cau-bo-sung'?{noi_dung:($('#ycnd')||{}).value||'Bổ sung giấy tờ'}:{});
+  if(r.status>=400||!r.status)note('e',esc(r.body.loi));else note('o',`${esc(AVN[a]||a)}: thành công. Tình trạng hạn: ${esc(HAN[r.body.trang_thai_sla]||r.body.trang_thai_sla)}, hạn ${vn(r.body.han_giai_quyet)}.`)}
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='fTN'){nhan(formBody());render()}if(e.target.id==='fTC'){S.qr=api('GET','/api/v1/tra-cuu/'+$('#qma').value.trim()).body;render()}});
+document.addEventListener('click',e=>{const b=e.target.closest('button,tr[data-ma]');if(!b)return;
+  if(b.dataset.ma){S.sel=b.dataset.ma;render();return}
+  if(b.dataset.a){act(b.dataset.a);render();return}
+  if(b.dataset.ds){const r=api('PATCH','/api/v1/doi-soat/'+b.dataset.ds,{phuong_an:b.dataset.pa,nguoi_xac_nhan:'Lãnh đạo Ủy ban nhân dân xã'});note(r.status<400?'o':'e',r.status<400?'Đã đóng phiếu, gỡ cờ ngoại lệ.':esc(r.body.loi));render();return}
+  if(b.dataset.tc){runTC(b.dataset.tc);return}
+  if(b.id==='reset'){fresh();render();$('#res').innerHTML='';return}
+  if(b.id==='net'){S.online=!S.online;render();return}
+  if(b.id==='nhapbu'){nhapBu();render();return}
+  if(b.id==='suaNK'){const r=api('PATCH','/api/v1/nhat-ky/'+(S.log[0]||{}).id,{hanh_dong:'SUA'});note('e',esc(r.body.loi));render();return}
+  if(b.id==='dcNK'){api('POST','/api/v1/nhat-ky/dieu-chinh',{ma:(S.log[0]||{}).ma,noi_dung:'Ghi chú điều chỉnh',tham_chieu:(S.log[0]||{}).id});render();return}});
+$('#d').addEventListener('change',e=>{S.today=e.target.value;render()});$('#t').addEventListener('change',e=>{S.time=e.target.value;render()});
+addEventListener('hashchange',render);
+// ---- kịch bản kiểm thử ----
+const at=(d,t)=>{S.today=d;S.time=t};
+const B0={thu_tuc:'TT-HKD-01',so_dinh_danh:'001090012345',ho_ten:'Trần Thị An',ten_hkd:'Tạp hóa Minh An',dia_chi:'Số 12, tổ 3, xã/phường mẫu'};
+function runTC(tc){fresh();const ck=[];const C=(t,ok)=>ck.push([t,!!ok]);let ma,h;
+  if(tc==='TC01'){at('2026-12-07','08:42');ma=nhan(B0).body.ma_ho_so;h=S.hs[0];C('Cấp một mã duy nhất '+ma,ma==='HKD-00123-20261207-0015');C('Hạn ban đầu 10/12/2026',han(h)==='2026-12-10');
+    api('POST',`/api/v1/ho-so/${ma}/chuyen-xu-ly`,{});at('2026-12-08','10:00');api('POST',`/api/v1/ho-so/${ma}/yeu-cau-bo-sung`,{noi_dung:'Bổ sung giấy tờ về địa điểm kinh doanh'});C('Hạn chuyển sang Tạm dừng khi chờ bổ sung',sla(h)==='PAUSED');
+    at('2026-12-10','09:00');api('POST',`/api/v1/ho-so/${ma}/bo-sung`,{noi_dung:'Hợp đồng thuê mặt bằng'});C('Bổ sung tạo phiên bản 1.1, không tạo mã mới',h.pb.at(-1).so==='1.1'&&S.hs.length===1);C('Tạm dừng 2 ngày làm việc → hạn mới 14/12/2026',pauseDays(h)===2&&han(h)==='2026-12-14');
+    at('2026-12-11','14:00');api('POST',`/api/v1/ho-so/${ma}/ket-qua`,{});api('POST',`/api/v1/ho-so/${ma}/tra-ket-qua`,{});C('Trả kết quả đúng hạn',ketLuan(h)==='Đúng hạn');
+    C('Tra cứu bằng mã trả trạng thái Đã trả kết quả',api('GET','/api/v1/tra-cuu/'+ma).body.trang_thai==='DA_TRA');C('Mọi bước có nhật ký (≥ 6 bản ghi)',S.log.filter(l=>l.ma===ma).length>=6);S.sel=ma;S.qr=api('GET','/api/v1/tra-cuu/'+ma).body;location.hash='#tra-cuu'}
+  if(tc==='TC02'){at('2026-12-07','08:42');const m1=nhan(B0).body.ma_ho_so;api('POST',`/api/v1/ho-so/${m1}/chuyen-xu-ly`,{});at('2026-12-08','09:15');
+    const r2=nhan({...B0,ten_hkd:'Tạp Hóa  Minh An'});C('Phát hiện nghi trùng với '+m1,r2.body.nghi_trung[0]===m1);C('Tự động lập phiếu đối soát',S.ds.length===1);
+    const h1=S.hs[0];api('POST',`/api/v1/ho-so/${m1}/ket-qua`,{});const tr=api('POST',`/api/v1/ho-so/${m1}/tra-ket-qua`,{});C('BR06: bị chặn trả kết quả khi phiếu đang mở (409)',tr.status===409);
+    C('Hạn của hồ sơ gốc vẫn chạy khi chờ xác minh (vẫn 10/12)',han(h1)==='2026-12-10'&&sla(h1)!=='PAUSED');
+    api('PATCH','/api/v1/doi-soat/'+S.ds[0].id,{phuong_an:'HOP_NHAT',nguoi_xac_nhan:'Lãnh đạo Ủy ban nhân dân xã'});C('Hợp nhất: hồ sơ mới đóng, hồ sơ gốc có phiên bản 1.1',S.hs[1].trangThai==='DA_HOP_NHAT'&&h1.pb.at(-1).so==='1.1');
+    C('Sau xác nhận, trả kết quả thành công',api('POST',`/api/v1/ho-so/${m1}/tra-ket-qua`,{}).status===200);location.hash='#doi-soat'}
+  if(tc==='TC03'){at('2026-12-09','09:05');S.online=false;nhan(B0);at('2026-12-09','09:40');nhan({...B0,so_dinh_danh:'001088099876',ho_ten:'Lê Văn Bình',ten_hkd:'Quán cà phê Gió'});
+    C('Không cấp được mã khi mất kết nối, cấp 2 phiếu tạm',S.tmp.length===2&&S.hs.length===0);at('2026-12-09','10:10');S.online=true;nhapBu();
+    C('Nhập bù: 2 số tạm đã liên kết mã chính thức',S.tmp.every(t=>t.ma));C('Thời điểm tiếp nhận giữ giờ thực tế 09:05 và 09:40',S.hs[0].tTN.endsWith('09:05')&&S.hs[1].tTN.endsWith('09:40'));
+    C('Hạn tính từ 09/12 → 14/12/2026',S.hs.every(h=>han(h)==='2026-12-14'));C('Báo cáo: số tạm chưa liên kết = 0',baoCao().so_tam_chua_lien_ket===0);location.hash='#tiep-nhan'}
+  if(tc==='TC04'){at('2026-12-07','08:42');const m=nhan(B0).body.ma_ho_so;const n=S.log.length;const r=api('PATCH','/api/v1/nhat-ky/'+S.log[0].id,{hanh_dong:'XOA'});
+    C('Sửa nhật ký bị từ chối (405)',r.status===405);let frozen=false;try{S.log[0].hanhDong='X'}catch(e){frozen=true}C('Bản ghi gốc không đổi',S.log[0].hanhDong==='TIEP_NHAN');
+    api('POST','/api/v1/nhat-ky/dieu-chinh',{ma:m,noi_dung:'Ghi nhầm địa chỉ, đã đối chiếu bản giấy',tham_chieu:S.log[0].id});C('Điều chỉnh được ghi thành bản ghi mới',S.log.length===n+1);location.hash='#nhat-ky'}
+  const ok=ck.every(c=>c[1]);
+  $('#res').innerHTML=`<div class="card"><b>${tc}: ${ok?'<span class="pass">ĐẠT</span>':'<span class="fail">CHƯA ĐẠT</span>'}</b> <span class="mut">(${ck.filter(c=>c[1]).length}/${ck.length} tiêu chí)</span><ul>${ck.map(([t,o])=>`<li class="${o?'pass':'fail'}">${o?'✓':'✗'} <span style="color:var(--ink);font-weight:400">${esc(t)}</span></li>`).join('')}</ul></div>`;
+  render()}
+fresh();render();
+}
+</script>
+</body>
+</html>
